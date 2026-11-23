@@ -1,0 +1,49 @@
+# Fence Planner
+
+The agreed scope is in [PROJECT-BRIEF.md](PROJECT-BRIEF.md).
+
+## Run locally
+
+Run `npm start` with Node.js 24 or newer, then open http://127.0.0.1:5173.
+Choose **Create an account** to register and open the planner. Usernames are case-insensitive.
+There are no package dependencies to install. Run `npm test` for geometry tests.
+
+Accounts and sessions are stored in `data/accounts.sqlite` by default. Set
+`FENCE_DB_PATH` to use a different database file. For HTTPS behind a reverse
+proxy, preserve the public Host header and set `FENCE_SECURE_COOKIE=1`.
+
+## Drawing
+
+- Each grid square represents 8 feet. Scroll to zoom around the cursor, or right-drag to pan.
+- Left-drag from blank canvas to draw a run. The preview shows feet and inches near the cursor, snaps near horizontal or vertical, and stops at 250 feet. Release to add the run. Drags shorter than 1 foot are ignored.
+- Start a new drag at an existing endpoint, or drag onto an existing post and release when the snap target is highlighted. The joined runs share one post. End it near the middle of a run to make a T. The crossing run splits at the junction, and all adjoining sections share one post.
+- Press a run to select it, then drag to move it. Click its length to edit it, or choose **Delete run**.
+- Editing length keeps the start fixed and moves the end along the run's direction. Post markers are generated from the drawing.
+
+Select a run to change its chain-link height. The right sidebar shows its material quantities.
+Click blank canvas to see whole-plan quantities again.
+
+Click a free terminal post and choose **Add gate**, then pick a gate width. The gate
+inherits the run’s height. Drag from the new post to continue the fence.
+
+## Saved plans
+
+Choose **Save plan** to create a named snapshot of the current drawing, then use
+**Open saved plan** to reopen it from your account. Opening a saved plan replaces
+the current canvas. Save any changes before refreshing or signing out.
+When an older plan's stored length differs from its drawing, the planner adjusts
+that run's endpoint to match the saved measurement on the 8-foot grid.
+
+Plan files are stored as `data/plans/<user-id>/<plan-id>.json` by default.
+Set `FENCE_PLANS_PATH` to specify another directory. Each file has server-assigned
+ownership and a versioned drawing with points, edges, and measured lengths in
+inches. Plans also store each run’s height and fence type. New runs and older runs without a saved height default to 6 feet. Material quantities are calculated from the plan when viewed.
+
+The signed-in API uses `POST /api/plans` with a JSON body of `{ "name": "...", "plan": {...} }`,
+`GET /api/plans` for summaries, and `GET /api/plans/:id` for a full plan.
+
+## Code layout
+
+- `src/app.js` handles canvas interactions, renders the drawing, and saves and opens plans.
+- `src/geometry.js` defines grid scale, snapping, measurement, and endpoint resizing.
+- `index.html` and `styles.css` provide the canvas, controls, and dialogs.

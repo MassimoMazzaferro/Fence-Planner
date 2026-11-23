@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fence Planner</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="planner" aria-label="Fence planner canvas">
+      <svg id="canvas" class="canvas" role="application" aria-label="Fence drawing canvas">
+        <defs>
+          <pattern id="grid" width="100" height="100" patternUnits="userSpaceOnUse">
+            <path d="M 100 0 L 0 0 0 100" class="grid-line" fill="none" />
+          </pattern>
+        </defs>
+        <rect id="grid-surface" class="grid-surface" x="0" y="0" width="100%" height="100%" />
+        <g id="drawing"></g>
+      </svg>
+
+      <aside class="help" aria-label="Canvas controls">
+        <strong>Fence planner</strong>
+        <span>Left-drag to draw · Right-drag to pan</span>
+        <span>Select a run to drag it or edit its length</span>
+        <span>Scroll to zoom</span>
+      </aside>
+      <div id="run-controls" class="run-controls" hidden>
+        <label for="run-height">Fence height</label>
+        <select id="run-height">
+          <option value="48">4 ft</option>
+          <option value="60">5 ft</option>
+          <option value="72" selected>6 ft</option>
+        </select>
+        <button id="add-gate" class="button" type="button" hidden>Add gate</button>
+        <button id="delete-run" class="button delete-run" type="button">Delete run</button>
+      </div>
+      <aside class="materials-sidebar" aria-labelledby="materials-heading">
+        <h2 id="materials-heading">Plan materials</h2>
+        <p id="materials-empty">Draw a run to see materials.</p>
+        <table id="materials-table" class="materials-table" hidden>
+          <thead><tr><th scope="col">Material</th><th scope="col">Quantity</th></tr></thead>
+          <tbody id="material-rows"></tbody>
+        </table>
+      </aside>
+      <div class="plan-tools" role="group" aria-label="Plan controls">
+        <button id="save-plan" class="button" type="button" disabled>Save plan</button>
+        <button id="open-plans" class="button secondary" type="button">Open saved plan</button>
+        <form method="post" action="/sign-out">
+          <button class="button secondary" type="submit">Sign out</button>
+        </form>
+        <span id="plan-notice" role="status"></span>
+      </div>
+    </main>
+
+    <dialog id="length-dialog" class="length-dialog" aria-labelledby="length-heading">
+      <form id="length-form" method="dialog">
+        <h1 id="length-heading">Edit run length</h1>
+        <p>Enter a length from 1 to 250 feet.</p>
+        <div class="measurement-fields">
+          <label>
+            Feet
+            <input id="feet" name="feet" type="number" min="0" max="250" step="1" inputmode="numeric" required />
+          </label>
+          <label>
+            Inches
+            <input id="inches" name="inches" type="number" min="0" max="11" step="1" inputmode="numeric" value="0" required />
+          </label>
+        </div>
+        <div class="dialog-actions">
+          <button id="cancel-length" type="button" class="button secondary">Cancel</button>
+          <button type="submit" class="button">Apply length</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="plans-dialog" class="length-dialog" aria-labelledby="plans-heading">
+      <h1 id="plans-heading"></h1>
+      <p id="plans-status" role="status"></p>
+      <form id="save-plan-form">
+        <label for="plan-name">Plan name</label>
+        <input id="plan-name" name="name" maxlength="100" required />
+        <div class="dialog-actions">
+          <button id="confirm-save" class="button" type="submit">Save</button>
+        </div>
+      </form>
+      <ul id="saved-plans" class="saved-plans"></ul>
+      <div class="dialog-actions">
+        <button id="close-plans" class="button secondary" type="button">Close</button>
+      </div>
+    </dialog>
+
+    <dialog id="gate-dialog" class="length-dialog" aria-labelledby="gate-heading">
+      <form id="gate-form">
+        <h1 id="gate-heading">Add gate</h1>
+        <label for="gate-width">Gate width</label>
+        <select id="gate-width">
+          <option value="40">40 in · 42 in opening</option>
+          <option value="46">46 in · 48 in opening</option>
+          <option value="58">58 in · 60 in opening</option>
+        </select>
+        <div class="dialog-actions">
+          <button id="cancel-gate" class="button secondary" type="button">Cancel</button>
+          <button class="button" type="submit">Add gate</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module" src="src/app.js"></script>
+  </body>
+</html>

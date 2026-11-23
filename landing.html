@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{heading}} | Fence Planner</title>
+    <link rel="stylesheet" href="/landing.css" />
+  </head>
+  <body>
+    <main class="landing">
+      <section class="intro" aria-labelledby="brand">
+        <h1 id="brand">Fence Planner</h1>
+        <p>Sketch your fence layout and measure the length of each run.</p>
+      </section>
+      <section class="account" aria-labelledby="account-heading">
+        <h2 id="account-heading">{{heading}}</h2>
+        <form method="post" action="{{action}}">
+          {{error}}
+          <label for="username">Username</label>
+          <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" pattern="[A-Za-z0-9_]{3,32}" maxlength="32" {{hint}} required />
+          {{requirements}}
+          <label for="password">Password</label>
+          <input id="password" type="password" name="password" autocomplete="{{autocomplete}}" maxlength="128" {{passwordHint}} required />
+          {{passwordRequirements}}
+          <button type="submit">{{heading}}</button>
+        </form>
+        <p class="switch">{{prompt}} <a href="{{alternatePath}}">{{alternateLabel}}</a></p>
+      </section>
+    </main>
+  </body>
+</html>
