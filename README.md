@@ -39,6 +39,17 @@ Set `FENCE_PLANS_PATH` to specify another directory. Each file has server-assign
 ownership and a versioned drawing with points, edges, and measured lengths in
 inches. Plans also store each run’s height and fence type. New runs and older runs without a saved height default to 6 feet. Material quantities are calculated from the plan when viewed.
 
+The server pairs an empty plans directory with the account database on first start.
+It records the database's generated identifier in `.database-id` at the root of
+the plans directory and refuses to start if the identifier differs from the one in
+the database. Back up and restore the database and plans directory together,
+including the marker. Use an empty plans directory when starting with a fresh database.
+
+When upgrading a populated plans directory from a version without the marker,
+first verify it belongs to the account database you are using. Then start once
+with `FENCE_BIND_LEGACY_PLANS=1 npm start`. Remove that setting after the first
+successful start. It cannot override an existing marker.
+
 The signed-in API uses `POST /api/plans` with a JSON body of `{ "name": "...", "plan": {...} }`,
 `GET /api/plans` for summaries, and `GET /api/plans/:id` for a full plan.
 

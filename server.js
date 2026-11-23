@@ -1,10 +1,10 @@
-import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { promisify } from "node:util";
-import { handlePlans } from "./plan-files.js";
+import { bindPlanDirectory, handlePlans } from "./plan-files.js";
 
 const deriveKey = promisify(scrypt);
 const databasePath = resolve(process.env.FENCE_DB_PATH ?? "data/accounts.sqlite");
@@ -25,7 +25,14 @@ db.exec(`
     expires_at INTEGER NOT NULL
   );
   CREATE INDEX IF NOT EXISTS sessions_expiration ON sessions(expires_at);
+  CREATE TABLE IF NOT EXISTS plan_storage_identity (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    database_id TEXT NOT NULL
+  );
 `);
+db.prepare("INSERT OR IGNORE INTO plan_storage_identity VALUES (1, ?)").run(randomUUID());
+const { database_id: databaseId } = db.prepare("SELECT database_id FROM plan_storage_identity WHERE singleton = 1").get();
+await bindPlanDirectory(planDirectory, databaseId, process.env.FENCE_BIND_LEGACY_PLANS === "1");
 
 const read = (file) => readFileSync(new URL(file, import.meta.url));
 const landing = read("./landing.html").toString();

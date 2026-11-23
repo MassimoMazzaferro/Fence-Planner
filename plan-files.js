@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { GATE_WIDTHS } from "./src/geometry.js";
@@ -7,6 +7,37 @@ import { FENCE_HEIGHTS } from "./src/materials.js";
 
 const planId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const documentId = /^[a-zA-Z0-9_-]{1,32}$/;
+
+export async function bindPlanDirectory(directory, databaseId, bindLegacy) {
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  const marker = join(directory, ".database-id");
+  const expected = `${databaseId}\n`;
+  let binding;
+  try {
+    binding = await readFile(marker, "utf8");
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+
+  if (binding === undefined) {
+    if (!bindLegacy && (await readdir(directory)).length) {
+      throw new Error("Plans directory is populated and unbound. Verify the account database and see FENCE_BIND_LEGACY_PLANS in README.md.");
+    }
+    const temporary = join(directory, `.database-id-${randomUUID()}.tmp`);
+    await writeFile(temporary, expected, { flag: "wx", mode: 0o600 });
+    try {
+      // Publish the complete marker atomically without replacing an existing binding.
+      await link(temporary, marker);
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+    } finally {
+      await rm(temporary, { force: true });
+    }
+    binding = await readFile(marker, "utf8");
+  }
+
+  if (binding !== expected) throw new Error("Plans directory is bound to a different account database.");
+}
 
 function validPlan(plan) {
   if (plan?.schemaVersion !== 1 || !Array.isArray(plan.points) ||
