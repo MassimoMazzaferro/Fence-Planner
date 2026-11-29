@@ -1,4 +1,4 @@
-import { distance, endpointAtLength, findRunAlignment, findRunJoin, gateEndPoint, GATE_WIDTHS, GRID_SIZE, inchesToFeetAndInches, MAX_RUN_INCHES, measureRun, meetsMinimumRunLength, MIN_RUN_INCHES, POST_MARKER_RADIUS, snapEndpoint } from "./geometry.js";
+import { distance, endpointAtLength, findRunAlignment, findRunJoin, gateEndPoint, gateLeaf, GATE_STROKE_WIDTH, GATE_WIDTHS, GRID_SIZE, inchesToFeetAndInches, MAX_RUN_INCHES, measureRun, meetsMinimumRunLength, MIN_RUN_INCHES, POST_MARKER_RADIUS, POST_STROKE_WIDTH, snapEndpoint, snapGatePost } from "./geometry.js";
 
 import { calculateMaterials, DEFAULT_FENCE_HEIGHT, planPosts, pointKey } from "./materials.js";
 
@@ -103,9 +103,14 @@ function gateSegments() {
   }));
 }
 
-function updateGateEnds(run) {
+function moveRunEndpoint(run, side, point) {
+  const dx = point.x - run[side].x;
+  const dy = point.y - run[side].y;
+  run[side] = point;
   for (const gate of gates) {
-    if (gate.run === run) Object.assign(gate.end, gateEndPoint(run, gate.side, gate.widthInches));
+    if (gate.run !== run || gate.side !== side) continue;
+    gate.end.x += dx;
+    gate.end.y += dy;
   }
 }
 
@@ -115,13 +120,16 @@ function postMarkup(segments) {
     const { x, y } = point;
     if (!terminal) return `<circle class="post post-line" cx="${x}" cy="${y}" r="${POST_MARKER_RADIUS}" />`;
     const selected = selectedKey === pointKey(point) ? " selected-post" : "";
-    return `<rect class="post post-terminal${selected}" x="${x - POST_MARKER_RADIUS}" y="${y - POST_MARKER_RADIUS}" width="${2 * POST_MARKER_RADIUS}" height="${2 * POST_MARKER_RADIUS}" />`;
+    return `<rect class="post post-terminal${selected}" stroke-width="${POST_STROKE_WIDTH}" x="${x - POST_MARKER_RADIUS}" y="${y - POST_MARKER_RADIUS}" width="${2 * POST_MARKER_RADIUS}" height="${2 * POST_MARKER_RADIUS}" />`;
   }).join("");
 }
 
-function gateMarkup({ start, end, widthInches }) {
-  return `<line class="gate" x1="${start.x}" y1="${start.y}" x2="${end.x}" y2="${end.y}" />
-    <text class="run-label" x="${(start.x + end.x) / 2}" y="${(start.y + end.y) / 2 - 12}">Gate ${widthInches}″</text>`;
+function gateMarkup(segment, index) {
+  const { start, end } = gateLeaf(segment.start, segment.end);
+  const coordinates = `x1="${start.x}" y1="${start.y}" x2="${end.x}" y2="${end.y}"`;
+  return `<line class="gate" stroke-width="${GATE_STROKE_WIDTH}" ${coordinates} />
+    <line class="gate-hit" data-gate="${index}" ${coordinates} />
+    <text class="run-label" x="${(start.x + end.x) / 2}" y="${(start.y + end.y) / 2 - 12}">Gate ${segment.widthInches}″</text>`;
 }
 
 function formatLength(totalInches) {
@@ -217,12 +225,24 @@ canvas.addEventListener("pointerdown", (event) => {
   const cursor = pointerPosition(event);
   const origin = event.button === 0 ? findDrawStart(cursor) : null;
   const index = event.target.closest("[data-run]")?.dataset.run;
+  const gateIndex = event.target.closest("[data-gate]")?.dataset.gate;
 
   if (event.button === 2) {
     gesture = { type: "pan", clientX: event.clientX, clientY: event.clientY, x: view.x, y: view.y };
     canvas.classList.add("panning");
   } else if (event.target.closest("[data-edit-length]")) {
     return;
+  } else if (gateIndex !== undefined && (!origin ||
+      Math.max(Math.abs(cursor.x - origin.point.x), Math.abs(cursor.y - origin.point.y)) >
+        POST_MARKER_RADIUS + POST_STROKE_WIDTH / 2)) {
+    const gate = gates[Number(gateIndex)];
+    const hinge = gate.run[gate.side];
+    selectedPost = null;
+    selectedRun = null;
+    gesture = {
+      type: "swing", gate, hinge, originalEnd: { ...gate.end },
+      pointerAngle: Math.atan2(cursor.y - hinge.y, cursor.x - hinge.x),
+    };
   } else if (index !== undefined && !origin) {
     selectedPost = null;
     selectedRun = runs[Number(index)];
@@ -256,15 +276,22 @@ function updateGesture(event) {
     gesture.join = findRunJoin(gesture.start, point, runs, 12 * unitsPerPixel, gates.map(({ end }) => end));
     gesture.alignment = gesture.join ? null : findRunAlignment(gesture.start, endpoint, runs, unitsPerPixel);
     gesture.end = gesture.join?.point ?? gesture.alignment?.point ?? endpoint;
+  } else if (gesture.type === "swing") {
+    const { gate, hinge } = gesture;
+    if (distance(point, hinge) < 1) return;
+    const pointerAngle = Math.atan2(point.y - hinge.y, point.x - hinge.x);
+    const position = snapGatePost(gate.run, gate.side, gate.widthInches,
+      gesture.originalEnd, pointerAngle - gesture.pointerAngle);
+    Object.assign(gate.end, position);
   } else {
     const dx = point.x - gesture.start.x;
     const dy = point.y - gesture.start.y;
-    selectedRun.start = dx || dy
+    moveRunEndpoint(selectedRun, "start", dx || dy
       ? { x: gesture.originalStart.x + dx, y: gesture.originalStart.y + dy }
-      : gesture.originalStart;
-    selectedRun.end = dx || dy
+      : gesture.originalStart);
+    moveRunEndpoint(selectedRun, "end", dx || dy
       ? { x: gesture.originalEnd.x + dx, y: gesture.originalEnd.y + dy }
-      : gesture.originalEnd;
+      : gesture.originalEnd);
   }
 }
 
@@ -296,7 +323,6 @@ canvas.addEventListener("pointerup", (event) => {
     }
     runs.push({ start, end, heightInches: DEFAULT_FENCE_HEIGHT });
   }
-  if (gesture.type === "move") updateGateEnds(selectedRun);
   gesture = null;
   canvas.classList.remove("panning");
   renderRuns();
@@ -305,9 +331,10 @@ canvas.addEventListener("pointerup", (event) => {
 canvas.addEventListener("lostpointercapture", (event) => {
   if (gesture?.pointerId !== event.pointerId) return;
   if (gesture.type === "move") {
-    selectedRun.start = gesture.originalStart;
-    selectedRun.end = gesture.originalEnd;
+    moveRunEndpoint(selectedRun, "start", gesture.originalStart);
+    moveRunEndpoint(selectedRun, "end", gesture.originalEnd);
   }
+  if (gesture.type === "swing") Object.assign(gesture.gate.end, gesture.originalEnd);
   gesture = null;
   canvas.classList.remove("panning");
   renderRuns();
@@ -373,8 +400,7 @@ form.addEventListener("submit", (event) => {
     inchesInput.reportValidity();
     return;
   }
-  selectedRun.end = endpointAtLength(selectedRun.start, selectedRun.end, inches);
-  updateGateEnds(selectedRun);
+  moveRunEndpoint(selectedRun, "end", endpointAtLength(selectedRun.start, selectedRun.end, inches));
   dialog.close();
   renderRuns();
   drawing.querySelector("[data-edit-length]")?.focus();
@@ -432,9 +458,14 @@ function restorePlan(plan) {
 
   runs.splice(0, runs.length, ...restoredRuns);
   const runsById = new Map(plan.edges.map(({ id }, index) => [id, restoredRuns[index]]));
-  gates.splice(0, gates.length, ...plan.gates.map(({ edgeId, side, widthInches, endPointId }) => ({
-    run: runsById.get(edgeId), side, widthInches, end: points.get(endPointId),
-  })));
+  // Older plans can store a free angle in the post position or in swingAngle.
+  const restoredGates = plan.gates.map(({ edgeId, side, widthInches, endPointId, swingAngle }) => {
+    const run = runsById.get(edgeId);
+    const end = points.get(endPointId);
+    return { gate: { run, side, widthInches, end }, position: snapGatePost(run, side, widthInches, end, swingAngle) };
+  });
+  for (const { gate, position } of restoredGates) Object.assign(gate.end, position);
+  gates.splice(0, gates.length, ...restoredGates.map(({ gate }) => gate));
   selectedRun = null;
   selectedPost = null;
   const coordinates = [...restoredRuns.flatMap(({ start, end }) => [start, end]), ...gates.map(({ end }) => end)];

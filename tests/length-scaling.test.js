@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { endpointAtLength, findRunAlignment, findRunJoin, gateEndPoint, GRID_INCHES, GRID_SIZE, inchesToFeetAndInches, linePostPositions, MAX_RUN_INCHES, measureRun, meetsMinimumRunLength, snapEndpoint } from "../src/geometry.js";
+import { distance, endpointAtLength, findRunAlignment, findRunJoin, gateEndPoint, gateLeaf, GATE_STROKE_WIDTH, GRID_INCHES, GRID_SIZE, inchesToFeetAndInches, linePostPositions, MAX_RUN_INCHES, measureRun, meetsMinimumRunLength, POST_MARKER_RADIUS, POST_STROKE_WIDTH, snapEndpoint, snapGatePost } from "../src/geometry.js";
 
 const origin = { x: 0, y: 0 };
 
@@ -82,6 +82,33 @@ test("a gate extends outward from either end with the required post-face clearan
     const spacing = (opening + 2.375) * GRID_SIZE / GRID_INCHES;
     assert.ok(Math.abs(gateEndPoint(run, "start", width).x + spacing) < 1e-9);
     assert.ok(Math.abs(gateEndPoint(run, "end", width).x - GRID_SIZE - spacing) < 1e-9);
+  }
+});
+
+test("gates snap outward or perpendicular to either end of a diagonal fence run", () => {
+  const run = { start: { x: 10, y: 20 }, end: { x: 110, y: 70 } };
+  const clearance = POST_MARKER_RADIUS + (POST_STROKE_WIDTH + GATE_STROKE_WIDTH) / 2;
+
+  for (const side of ["start", "end"]) {
+    const hinge = run[side];
+    const straight = gateEndPoint(run, side, 40);
+    const dx = straight.x - hinge.x;
+    const dy = straight.y - hinge.y;
+    const clockwise = { x: hinge.x - dy, y: hinge.y + dx };
+    const counterclockwise = { x: hinge.x + dy, y: hinge.y - dx };
+
+    for (const [angle, expected] of [[0.3, straight], [1, clockwise], [3, clockwise],
+      [3.3, counterclockwise], [-1, counterclockwise]]) {
+      const post = snapGatePost(run, side, 40, straight, angle);
+      assert.deepEqual(post, expected);
+      assert.deepEqual(snapGatePost(run, side, 40, post), post);
+      assert.ok(Math.abs(distance(hinge, post) - distance(hinge, straight)) < 1e-9);
+      const leaf = gateLeaf(hinge, post);
+      for (const [point, center] of [[leaf.start, hinge], [leaf.end, post]]) {
+        const faceGap = Math.max(Math.abs(point.x - center.x), Math.abs(point.y - center.y));
+        assert.ok(Math.abs(faceGap - clearance) < 1e-9);
+      }
+    }
   }
 });
 

@@ -69,6 +69,8 @@ function validPlan(plan) {
     const edge = edges.get(gate?.edgeId);
     if (!edge || (gate.side !== "start" && gate.side !== "end") ||
         !GATE_WIDTHS.includes(gate.widthInches) || !points.has(gate.endPointId) ||
+        (gate.swingAngle !== undefined &&
+          (!Number.isFinite(gate.swingAngle) || Math.abs(gate.swingAngle) > Math.PI)) ||
         gate.endPointId === edge.startPointId || gate.endPointId === edge.endPointId) return false;
     const startPointId = gate.side === "start" ? edge.startPointId : edge.endPointId;
     if (gateStarts.has(startPointId)) return false;
@@ -134,7 +136,9 @@ async function savePlan(req, res, directory, userId) {
       edges: plan.edges.map(({ id, startPointId, endPointId, lengthInches, heightInches, fenceType }) => ({
         id, startPointId, endPointId, lengthInches, heightInches, fenceType,
       })),
-      gates: plan.gates.map(({ edgeId, side, widthInches, endPointId }) => ({ edgeId, side, widthInches, endPointId })),
+      gates: plan.gates.map(({ edgeId, side, widthInches, endPointId, swingAngle }) => ({
+        edgeId, side, widthInches, endPointId, swingAngle,
+      })),
       calculatedMaterials: null,
     },
   };

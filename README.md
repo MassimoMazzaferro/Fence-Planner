@@ -24,7 +24,10 @@ Select a run to change its chain-link height. The right sidebar shows its materi
 Click blank canvas to see whole-plan quantities again.
 
 Click a free terminal post and choose **Add gate**, then pick a gate width. The gate
-inherits the run’s height. Drag from the new post to continue the fence.
+inherits the run’s height. Drag the gate to rotate it and its added terminal post
+around the original post. The gate snaps straight outward or perpendicular to
+the fence run on either side. Any runs joined to the added post follow it. Drag from
+the added post to continue the fence.
 
 ## Saved plans
 

@@ -1,6 +1,8 @@
 export const GRID_SIZE = 100;
 export const GRID_INCHES = 96;
 export const POST_MARKER_RADIUS = 7;
+export const POST_STROKE_WIDTH = 3;
+export const GATE_STROKE_WIDTH = 5;
 export const MIN_RUN_INCHES = 12;
 export const MAX_RUN_INCHES = 250 * 12;
 
@@ -99,6 +101,34 @@ export function gateEndPoint(run, side, widthInches) {
   const direction = { x: 2 * post.x - other.x, y: 2 * post.y - other.y };
   // Two 1-inch gaps plus the diameter of the two half-posts.
   return endpointAtLength(post, direction, widthInches + 2 + 2.375);
+}
+
+export function snapGatePost(run, side, widthInches, target, rotation = 0) {
+  const hinge = run[side];
+  const straight = gateEndPoint(run, side, widthInches);
+  const dx = straight.x - hinge.x;
+  const dy = straight.y - hinge.y;
+  const tx = target.x - hinge.x;
+  const ty = target.y - hinge.y;
+  const angle = Math.atan2(dx * ty - dy * tx, dx * tx + dy * ty) + rotation;
+  const forward = Math.cos(angle);
+  const across = Math.sin(angle);
+  if (forward >= Math.abs(across)) return straight;
+  const turn = across < 0 ? -1 : 1;
+  return { x: hinge.x - turn * dy, y: hinge.y + turn * dx };
+}
+
+export function gateLeaf(start, end) {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  // Trim the leaf against the square post markers in its current direction,
+  // allowing for both the post outline and the gate stroke.
+  const clearance = POST_MARKER_RADIUS + (POST_STROKE_WIDTH + GATE_STROKE_WIDTH) / 2;
+  const fraction = Math.min(0.5, clearance / Math.max(Math.abs(dx), Math.abs(dy)));
+  return {
+    start: { x: start.x + dx * fraction, y: start.y + dy * fraction },
+    end: { x: end.x - dx * fraction, y: end.y - dy * fraction },
+  };
 }
 
 export function findRunAlignment(start, end, runs, unitsPerPixel) {

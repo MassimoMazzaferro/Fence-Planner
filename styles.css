@@ -61,7 +61,6 @@ body {
 .post {
   pointer-events: none;
   stroke: #000;
-  stroke-width: 3;
 }
 
 .post-terminal {
@@ -70,6 +69,7 @@ body {
 
 .post-line {
   fill: #e8eee7;
+  stroke-width: 3;
 }
 
 .run-hit {
@@ -337,9 +337,16 @@ input {
 
 .gate {
   stroke: #285c65;
-  stroke-width: 5;
   stroke-dasharray: 8 5;
   pointer-events: none;
+}
+
+.gate-hit {
+  stroke: transparent;
+  stroke-width: 16px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: stroke;
+  cursor: grab;
 }
 
 .post.selected-post {
