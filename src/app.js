@@ -1,6 +1,9 @@
-import { distance, endpointAtLength, findRunAlignment, findRunJoin, gateEndPoint, gateLeaf, GATE_STROKE_WIDTH, GATE_WIDTHS, GRID_SIZE, inchesToFeetAndInches, MAX_RUN_INCHES, measureRun, meetsMinimumRunLength, MIN_RUN_INCHES, POST_MARKER_RADIUS, POST_STROKE_WIDTH, snapEndpoint, snapGatePost } from "./geometry.js";
+import { distance, endpointAtLength, findRunAlignment, findRunJoin, gateEndPoint, gateLeaf, GATE_STROKE_WIDTH, GATE_WIDTHS, GRID_SIZE, inchesToFeetAndInches, MAX_RUN_INCHES, measureRun, meetsMinimumRunLength, MIN_RUN_INCHES, POST_MARKER_RADIUS, POST_STROKE_WIDTH, runLengthLabel, snapEndpoint, snapGatePost } from "./geometry.js";
 
-import { calculateMaterials, DEFAULT_FENCE_HEIGHT, planPosts, pointKey } from "./materials.js";
+import { calculateMaterials, DEFAULT_FENCE_HEIGHT, materialListRows, planPosts, pointKey } from "./materials.js";
+
+import { gateSegments, restorePlanGeometry } from "./plan-geometry.js";
+import { preparePrintLayout } from "./print-layout.js";
 
 const canvas = document.querySelector("#canvas");
 const drawing = document.querySelector("#drawing");
@@ -79,11 +82,6 @@ function pointerPosition(event) {
   };
 }
 
-function lengthLabel(run) {
-  const { feet, inches } = inchesToFeetAndInches(measureRun(run.start, run.end));
-  return `${feet}′ ${inches}″`;
-}
-
 function runMarkup(run, index) {
   const { start, end } = run;
   const coordinates = `x1="${start.x}" y1="${start.y}" x2="${end.x}" y2="${end.y}"`;
@@ -94,13 +92,11 @@ function runMarkup(run, index) {
   return `<line class="run${selected ? " selected" : ""}" ${coordinates} />
     <line class="run-hit" data-run="${index}" ${coordinates} />
     <text class="run-label${selected ? " editable" : ""}" ${labelAttributes}
-      x="${midpoint.x}" y="${midpoint.y - 12}">${lengthLabel(run)}</text>`;
+      x="${midpoint.x}" y="${midpoint.y - 12}">${runLengthLabel(run)}</text>`;
 }
 
-function gateSegments() {
-  return gates.map(({ run, side, end, widthInches }) => ({
-    start: run[side], end, widthInches, heightInches: run.heightInches,
-  }));
+export function prepareCurrentPrintLayout() {
+  return preparePrintLayout(runs, gateSegments(gates));
 }
 
 function moveRunEndpoint(run, side, point) {
@@ -132,35 +128,12 @@ function gateMarkup(segment, index) {
     <text class="run-label" x="${(start.x + end.x) / 2}" y="${(start.y + end.y) / 2 - 12}">Gate ${segment.widthInches}″</text>`;
 }
 
-function formatLength(totalInches) {
-  const { feet, inches } = inchesToFeetAndInches(totalInches);
-  return `${feet} ft${inches ? ` ${inches} in` : ""}`;
-}
-
 function renderMaterials(segments) {
   materialsHeading.textContent = selectedRun ? "Selected run materials" : "Plan materials";
   materialsEmpty.hidden = runs.length > 0;
   materialsTable.hidden = runs.length === 0;
   const quantities = calculateMaterials(runs, segments, selectedRun);
-  const items = [
-    ...Object.entries(quantities.posts).map(([size, count]) => [`Post · ${formatLength(Number(size))}`, count]),
-    ...Object.entries(quantities.chainLink).map(([height, length]) => [`Chain link · ${formatLength(Number(height))} high`, formatLength(length)]),
-    ...Object.entries(quantities.tensionBars).map(([height, count]) => [`Tension bar · ${formatLength(Number(height))}`, count]),
-    ["Bottom wire", quantities.bottomWire && formatLength(quantities.bottomWire)],
-    ["Top rail · 10 ft", quantities.topRails],
-    ["Dome cap", quantities.domeCaps],
-    ["Loop cap", quantities.loopCaps],
-    ["Tension band", quantities.tensionBands],
-    ["Brace band", quantities.braceBands],
-    ["Socket", quantities.sockets],
-    ["Ties", quantities.ties],
-    ...Object.entries(quantities.gates).map(([size, count]) => {
-      const [width, height] = size.split("x").map(Number);
-      return [`Gate · ${width} in × ${formatLength(height)}`, count];
-    }),
-    ["Gate kit", quantities.gateKits],
-  ];
-  materialRows.innerHTML = items.filter(([, quantity]) => quantity)
+  materialRows.innerHTML = materialListRows(quantities)
     .map(([label, quantity]) => `<tr><th scope="row">${label}</th><td>${quantity}</td></tr>`).join("");
 }
 
@@ -169,7 +142,7 @@ function renderRuns() {
   runControls.hidden = !selectedRun;
   addGate.hidden = !selectedPost;
   if (selectedRun) runHeight.value = selectedRun.heightInches ?? DEFAULT_FENCE_HEIGHT;
-  const segments = gateSegments();
+  const segments = gateSegments(gates);
   drawing.innerHTML = runs.map(runMarkup).join("") + segments.map(gateMarkup).join("") + postMarkup(segments);
   renderMaterials(segments);
   if (gesture?.type === "draw") {
@@ -185,7 +158,7 @@ function renderRuns() {
       ? `<line class="alignment-guide" x1="${end.x}" y1="${end.y}" x2="${alignment.reference.x}" y2="${alignment.reference.y}" />`
       : "";
     drawing.insertAdjacentHTML("beforeend", `${guide}${marker}<line class="run preview" x1="${start.x}" y1="${start.y}" x2="${end.x}" y2="${end.y}" />
-      <text class="live-length" font-size="${offset}" stroke-width="${4 * view.width / canvasWidth}" text-anchor="${nearRight ? "end" : "start"}" x="${labelX}" y="${labelY}">${lengthLabel(gesture)}</text>`);
+      <text class="live-length" font-size="${offset}" stroke-width="${4 * view.width / canvasWidth}" text-anchor="${nearRight ? "end" : "start"}" x="${labelX}" y="${labelY}">${runLengthLabel(gesture)}</text>`);
   }
 }
 
@@ -308,7 +281,7 @@ canvas.addEventListener("pointerup", (event) => {
       distance(gesture.pressPoint, gesture.cursor) < 3 * view.width / canvasWidth) {
     const { point, run, side } = gesture.origin;
     selectedRun = run ?? null;
-    const endpoint = planPosts(runs, gateSegments()).endpoints.get(pointKey(point));
+    const endpoint = planPosts(runs, gateSegments(gates)).endpoints.get(pointKey(point));
     if (side && endpoint?.directions.length === 1 && !endpoint.gate) selectedPost = { run, side };
   } else if (gesture.type === "draw" && meetsMinimumRunLength(gesture.start, gesture.end)) {
     const { start, end, join } = gesture;
@@ -445,30 +418,12 @@ function serializePlan() {
 }
 
 function restorePlan(plan) {
-  const points = new Map(plan.points.map(({ id, x, y }) => [id, { x, y }]));
-  const restoredRuns = plan.edges.map((edge) => {
-    const start = points.get(edge.startPointId);
-    let end = points.get(edge.endPointId);
-    const drawnLength = measureRun(start, end);
-    // Older plans stored entered dimensions independently of their drawing.
-    const length = edge.lengthInches || Math.max(1, Math.min(MAX_RUN_INCHES, drawnLength));
-    if (drawnLength !== length) end = endpointAtLength(start, end, length);
-    return { start, end, heightInches: edge.heightInches ?? DEFAULT_FENCE_HEIGHT };
-  });
-
-  runs.splice(0, runs.length, ...restoredRuns);
-  const runsById = new Map(plan.edges.map(({ id }, index) => [id, restoredRuns[index]]));
-  // Older plans can store a free angle in the post position or in swingAngle.
-  const restoredGates = plan.gates.map(({ edgeId, side, widthInches, endPointId, swingAngle }) => {
-    const run = runsById.get(edgeId);
-    const end = points.get(endPointId);
-    return { gate: { run, side, widthInches, end }, position: snapGatePost(run, side, widthInches, end, swingAngle) };
-  });
-  for (const { gate, position } of restoredGates) Object.assign(gate.end, position);
-  gates.splice(0, gates.length, ...restoredGates.map(({ gate }) => gate));
+  const restored = restorePlanGeometry(plan);
+  runs.splice(0, runs.length, ...restored.runs);
+  gates.splice(0, gates.length, ...restored.gates);
   selectedRun = null;
   selectedPost = null;
-  const coordinates = [...restoredRuns.flatMap(({ start, end }) => [start, end]), ...gates.map(({ end }) => end)];
+  const coordinates = [...runs.flatMap(({ start, end }) => [start, end]), ...gates.map(({ end }) => end)];
   const xs = coordinates.map((point) => point.x);
   const ys = coordinates.map((point) => point.y);
   const left = Math.min(...xs) - 28;
@@ -507,9 +462,9 @@ async function runPlanRequest(action) {
   }
 }
 
-function showPlansDialog(saving) {
+function showPlansDialog(heading, saving = false) {
   planNotice.textContent = "";
-  plansHeading.textContent = saving ? "Save plan" : "Open saved plan";
+  plansHeading.textContent = heading;
   plansStatus.textContent = saving ? "" : "Loading saved plans…";
   savePlanForm.hidden = !saving;
   savedPlans.hidden = saving;
@@ -518,7 +473,7 @@ function showPlansDialog(saving) {
 }
 
 savePlanButton.addEventListener("click", () => {
-  showPlansDialog(true);
+  showPlansDialog("Save plan", true);
   planName.focus();
   planName.select();
 });
@@ -537,33 +492,71 @@ savePlanForm.addEventListener("submit", (event) => {
   });
 });
 
-document.querySelector("#open-plans").addEventListener("click", () => {
-  showPlansDialog(false);
+async function openSavedPlan(plan) {
+  plansStatus.textContent = "Opening plan…";
+  const record = await requestPlan(`/api/plans/${encodeURIComponent(plan.id)}`);
+  restorePlan(record.plan);
+  planName.value = record.name;
+  plansDialog.close();
+  planNotice.textContent = `Opened “${record.name}”.`;
+}
+
+async function downloadSavedPlan(plan) {
+  plansStatus.textContent = "Creating PDF…";
+  const response = await fetch(`/api/plans/${encodeURIComponent(plan.id)}/pdf`);
+  if (!response.ok) {
+    const result = await response.json().catch(() => null);
+    throw new Error(result?.error ?? "The PDF download failed. Please try again.");
+  }
+
+  const filename = response.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/i)?.[1];
+  const blobUrl = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = blobUrl;
+  link.download = filename ?? "fence-plan.pdf";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+  plansDialog.close();
+  planNotice.textContent = `PDF download started for “${plan.name}”.`;
+}
+
+async function emailSavedPlan(plan) {
+  plansStatus.textContent = "Sending PDF to supplier…";
+  const result = await requestPlan(`/api/plans/${encodeURIComponent(plan.id)}/email`, { method: "POST" });
+  plansDialog.close();
+  planNotice.textContent = result.message;
+}
+
+function chooseSavedPlan(heading, prompt, action) {
+  showPlansDialog(heading);
   runPlanRequest(async () => {
     const plans = await requestPlan("/api/plans");
-    plansStatus.textContent = plans.length
-      ? "Opening a saved plan replaces the current canvas."
-      : "You have no saved plans yet.";
+    plansStatus.textContent = plans.length ? prompt : "You have no saved plans yet. Save a plan first.";
     for (const plan of plans) {
       const item = document.createElement("li");
       const button = document.createElement("button");
       button.type = "button";
       button.className = "button secondary";
       button.textContent = `${plan.name} · ${new Date(plan.createdAt).toLocaleString()}`;
-      button.addEventListener("click", () => {
-        runPlanRequest(async () => {
-          plansStatus.textContent = "Opening plan…";
-          const record = await requestPlan(`/api/plans/${encodeURIComponent(plan.id)}`);
-          restorePlan(record.plan);
-          planName.value = record.name;
-          plansDialog.close();
-          planNotice.textContent = `Opened “${record.name}”.`;
-        });
-      });
+      button.addEventListener("click", () => runPlanRequest(() => action(plan)));
       item.append(button);
       savedPlans.append(item);
     }
   });
+}
+
+document.querySelector("#open-plans").addEventListener("click", () => {
+  chooseSavedPlan("Open saved plan", "Opening a saved plan replaces the current canvas.", openSavedPlan);
+});
+
+document.querySelector("#download-plans").addEventListener("click", () => {
+  chooseSavedPlan("Download PDF", "Choose a saved plan to download.", downloadSavedPlan);
+});
+
+document.querySelector("#email-plans").addEventListener("click", () => {
+  chooseSavedPlan("Email PDF to supplier", "Choose a saved plan to send to the supplier.", emailSavedPlan);
 });
 
 closePlans.addEventListener("click", () => plansDialog.close());

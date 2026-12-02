@@ -43,6 +43,8 @@ const assets = new Map([
   ["/src/app.js", ["text/javascript", read("./src/app.js")]],
   ["/src/materials.js", ["text/javascript", read("./src/materials.js")]],
   ["/src/geometry.js", ["text/javascript", read("./src/geometry.js")]],
+  ["/src/print-layout.js", ["text/javascript", read("./src/print-layout.js")]],
+  ["/src/plan-geometry.js", ["text/javascript", read("./src/plan-geometry.js")]],
 ]);
 
 const secure = process.env.FENCE_SECURE_COOKIE === "1";

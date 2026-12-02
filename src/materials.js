@@ -1,4 +1,4 @@
-import { distance, linePostPositions, measureRun } from "./geometry.js";
+import { distance, inchesToFeetAndInches, linePostPositions, measureRun } from "./geometry.js";
 
 export const FENCE_HEIGHTS = [48, 60, 72];
 export const DEFAULT_FENCE_HEIGHT = 72;
@@ -99,4 +99,30 @@ export function calculateMaterials(runs, gates = [], selectedRun = null) {
   }
 
   return materials;
+}
+
+function formatLength(totalInches) {
+  const { feet, inches } = inchesToFeetAndInches(totalInches);
+  return `${feet} ft${inches ? ` ${inches} in` : ""}`;
+}
+
+export function materialListRows(quantities) {
+  return [
+    ...Object.entries(quantities.posts).map(([size, count]) => [`Post · ${formatLength(Number(size))}`, count]),
+    ...Object.entries(quantities.chainLink).map(([height, length]) => [`Chain link · ${formatLength(Number(height))} high`, formatLength(length)]),
+    ...Object.entries(quantities.tensionBars).map(([height, count]) => [`Tension bar · ${formatLength(Number(height))}`, count]),
+    ["Bottom wire", quantities.bottomWire && formatLength(quantities.bottomWire)],
+    ["Top rail · 10 ft", quantities.topRails],
+    ["Dome cap", quantities.domeCaps],
+    ["Loop cap", quantities.loopCaps],
+    ["Tension band", quantities.tensionBands],
+    ["Brace band", quantities.braceBands],
+    ["Socket", quantities.sockets],
+    ["Ties", quantities.ties],
+    ...Object.entries(quantities.gates).map(([size, count]) => {
+      const [width, height] = size.split("x").map(Number);
+      return [`Gate · ${width} in × ${formatLength(height)}`, count];
+    }),
+    ["Gate kit", quantities.gateKits],
+  ].filter(([, quantity]) => quantity);
 }

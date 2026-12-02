@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { link, mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { sendSupplierPlan, supplierEmailConfig } from "./plan-email.js";
+import { generatePlanPdf } from "./plan-pdf.js";
 import { GATE_WIDTHS } from "./src/geometry.js";
 import { FENCE_HEIGHTS } from "./src/materials.js";
 
@@ -180,9 +182,41 @@ export async function handlePlans(req, res, path, userId, root, expectedOrigin) 
     summaries.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return json(res, 200, summaries);
   }
-  if (req.method === "GET" && path.startsWith("/api/plans/")) {
-    const record = await readPlan(directory, path.slice("/api/plans/".length), userId);
-    return record ? json(res, 200, record) : json(res, 404, { error: "Plan not found." });
+  const email = req.method === "POST" && path.endsWith("/email");
+  if ((req.method === "GET" || email) && path.startsWith("/api/plans/")) {
+    if (email && req.headers.origin !== expectedOrigin) {
+      return json(res, 403, { error: "Invalid request origin." });
+    }
+    const download = req.method === "GET" && path.endsWith("/pdf");
+    const suffix = email ? "/email" : download ? "/pdf" : "";
+    const id = path.slice("/api/plans/".length, path.length - suffix.length);
+    const record = await readPlan(directory, id, userId);
+    if (!record) return json(res, 404, { error: "Plan not found." });
+    if (!download && !email) return json(res, 200, record);
+
+    const config = email ? supplierEmailConfig() : null;
+    if (email && !config) return json(res, 503, { error: "Supplier email is not configured on this server." });
+
+    const { bytes, warning } = await generatePlanPdf(record);
+    if (warning) return json(res, 422, { error: warning });
+    const basename = record.name.normalize("NFKD").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "");
+    const filename = (basename || "fence-plan") + ".pdf";
+
+    if (email) {
+      try {
+        await sendSupplierPlan(config, { name: record.name, filename, bytes });
+      } catch {
+        return json(res, 502, { error: "The email provider did not confirm sending the plan." });
+      }
+      return json(res, 202, { message: "The email provider accepted the plan for delivery to the supplier." });
+    }
+
+    res.writeHead(200, {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Content-Length": bytes.length,
+    });
+    return res.end(bytes);
   }
   json(res, 404, { error: "Route not found." });
 }

@@ -87,6 +87,43 @@ test("the same database can reopen its plans after restart", { timeout: 10000 },
   const opened = await fetch(second.origin + path, { headers: { Cookie: cookie } });
   assert.equal(opened.status, 200);
   assert.deepEqual((await opened.json()).plan, plan);
+
+  const pdfUrl = second.origin + path + "/pdf";
+  assert.equal((await fetch(pdfUrl)).status, 401);
+  const download = await fetch(pdfUrl, { headers: { Cookie: cookie } });
+  assert.equal(download.status, 200);
+  assert.equal(download.headers.get("content-type"), "application/pdf");
+  assert.equal(download.headers.get("content-disposition"), 'attachment; filename="Backyard.pdf"');
+  const pdf = Buffer.from(await download.arrayBuffer()).toString("latin1");
+  assert.match(pdf, /^%PDF-/);
+  assert.equal(pdf.match(/\/Type \/Page\b/g)?.length, 2);
+  assert.equal(pdf.match(/\/MediaBox \[0 0 792 612\]/g)?.length, 2);
+
+  const otherAccount = await fetch(`${second.origin}/register`, {
+    method: "POST",
+    headers: { Origin: second.origin },
+    body: new URLSearchParams({ username: "another_planner", password: "test-password" }),
+    redirect: "manual",
+  });
+  assert.equal(otherAccount.status, 303);
+  const otherCookie = otherAccount.headers.get("set-cookie").split(";")[0];
+  assert.equal((await fetch(pdfUrl, { headers: { Cookie: otherCookie } })).status, 404);
+  assert.equal((await fetch(`${second.origin}/api/plans/00000000-0000-0000-0000-000000000000/pdf`, {
+    headers: { Cookie: cookie },
+  })).status, 404);
+
+  plan.edges = Array.from({ length: 8 }, (_, i) => ({ ...plan.edges[0], id: `e${i + 1}` }));
+  const densePlan = await fetch(`${second.origin}/api/plans`, {
+    method: "POST",
+    headers: { Origin: second.origin, Cookie: cookie, "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Dense plan", plan }),
+  });
+  assert.equal(densePlan.status, 201);
+  const densePdf = await fetch(second.origin + densePlan.headers.get("location") + "/pdf", {
+    headers: { Cookie: cookie },
+  });
+  assert.equal(densePdf.status, 422);
+  assert.match((await densePdf.json()).error, /too large or dense/);
 });
 
 test("a replacement database cannot start with an already bound plans directory", { timeout: 10000 }, async (t) => {

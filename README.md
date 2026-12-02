@@ -4,9 +4,9 @@ The agreed scope is in [PROJECT-BRIEF.md](PROJECT-BRIEF.md).
 
 ## Run locally
 
-Run `npm start` with Node.js 24 or newer, then open http://127.0.0.1:5173.
+Run `npm ci`, then `npm start` with Node.js 24 or newer, then open http://127.0.0.1:5173.
 Choose **Create an account** to register and open the planner. Usernames are case-insensitive.
-There are no package dependencies to install. Run `npm test` for geometry tests.
+Run `npm test` for the test suite.
 
 Accounts and sessions are stored in `data/accounts.sqlite` by default. Set
 `FENCE_DB_PATH` to use a different database file. For HTTPS behind a reverse
@@ -54,10 +54,33 @@ with `FENCE_BIND_LEGACY_PLANS=1 npm start`. Remove that setting after the first
 successful start. It cannot override an existing marker.
 
 The signed-in API uses `POST /api/plans` with a JSON body of `{ "name": "...", "plan": {...} }`,
-`GET /api/plans` for summaries, and `GET /api/plans/:id` for a full plan.
+`GET /api/plans` for summaries, and `GET /api/plans/:id` for a full plan. Use `GET /api/plans/:id/pdf` to download
+a saved plan you own. Plans that cannot fit readably on one drawing page return
+HTTP 422 with a layout warning.
 
 ## Code layout
 
 - `src/app.js` handles canvas interactions, renders the drawing, and saves and opens plans.
 - `src/geometry.js` defines grid scale, snapping, measurement, and endpoint resizing.
 - `index.html` and `styles.css` provide the canvas, controls, and dialogs.
+
+## Email a saved plan
+
+Use **Email PDF** in the planner to send a saved plan you own to the configured
+supplier. The local server submits the same PDF used for downloads to
+[Resend](https://resend.com/docs/api-reference/emails/send-email) over HTTPS.
+
+Copy `.env.example` to `.env` and set these server-side variables.
+
+| Variable | Value |
+| --- | --- |
+| `RESEND_API_KEY` | Resend API key with sending access |
+| `FENCE_EMAIL_FROM` | Sender email address on a [verified Resend domain](https://resend.com/docs/dashboard/domains/introduction) |
+| `FENCE_SUPPLIER_EMAIL` | The supplier's email address |
+
+Start the app with `node --env-file=.env server.js`, or supply the variables in
+the server process environment. Downloads work independently of email setup.
+
+`POST /api/plans/:id/email` takes no request body. It returns HTTP 202 once Resend
+accepts the message for delivery. Missing configuration returns 503, a drawing
+that cannot fit readably returns 422, and an unconfirmed send returns 502.

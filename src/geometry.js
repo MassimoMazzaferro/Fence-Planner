@@ -22,6 +22,11 @@ export function inchesToFeetAndInches(totalInches) {
   return { feet: Math.floor(totalInches / 12), inches: totalInches % 12 };
 }
 
+export function runLengthLabel({ start, end }) {
+  const { feet, inches } = inchesToFeetAndInches(measureRun(start, end));
+  return `${feet}′ ${inches}″`;
+}
+
 export function endpointAtLength(start, end, inches) {
   const drawnDistance = distance(start, end);
   const targetDistance = inches * GRID_SIZE / GRID_INCHES;
@@ -118,12 +123,11 @@ export function snapGatePost(run, side, widthInches, target, rotation = 0) {
   return { x: hinge.x - turn * dy, y: hinge.y + turn * dx };
 }
 
-export function gateLeaf(start, end) {
+export function gateLeaf(start, end, clearance = POST_MARKER_RADIUS + (POST_STROKE_WIDTH + GATE_STROKE_WIDTH) / 2) {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
   // Trim the leaf against the square post markers in its current direction,
   // allowing for both the post outline and the gate stroke.
-  const clearance = POST_MARKER_RADIUS + (POST_STROKE_WIDTH + GATE_STROKE_WIDTH) / 2;
   const fraction = Math.min(0.5, clearance / Math.max(Math.abs(dx), Math.abs(dy)));
   return {
     start: { x: start.x + dx * fraction, y: start.y + dy * fraction },
